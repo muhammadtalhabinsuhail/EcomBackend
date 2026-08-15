@@ -1,10 +1,12 @@
 using EcomBackend.Auth.DTOs;
 using EcomBackend.Auth.Services.Interfaces;
 using EcomBackend.Interfaces;
+using EcomBackend.Models;
 using Humanizer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Threading.Tasks;
 
@@ -25,13 +27,16 @@ namespace EcomBackend.Auth.Controllers
     {
         private readonly ICustomerService _customerService;
         private readonly ICloudinaryService _cloudinaryService;
+        private readonly AppDbContext _db;
 
-        public CustomerController(ICustomerService customerService, ICloudinaryService cloudinaryService)
+        public CustomerController(ICustomerService customerService, ICloudinaryService cloudinaryService, AppDbContext db)
         {
             _customerService = customerService;
+            _db = db;
+            _cloudinaryService = cloudinaryService;
         }
 
-        // GET api/customer/dashboard
+       
         [HttpGet("dashboard")]
         public async Task<IActionResult> GetDashboard()
         {
@@ -39,7 +44,7 @@ namespace EcomBackend.Auth.Controllers
             return result.Success ? Ok(result) : NotFound(result);
         }
 
-        // GET api/customer/address
+
         [HttpGet("address")]
         public async Task<IActionResult> GetAddress()
         {
@@ -72,6 +77,12 @@ namespace EcomBackend.Auth.Controllers
 
           
             var imageUrl = await _cloudinaryService.UploadImageAsync(file, "useravatar");
+                var user = _db.Users.FirstOrDefault(o => o.Id == CurrentUserId());
+                if(user != null)
+                {
+                    user.AvatarUrl = imageUrl;
+                }
+              await  _db.SaveChangesAsync();
                 return Ok(imageUrl);
             }
             catch (Exception ex){
@@ -82,6 +93,16 @@ namespace EcomBackend.Auth.Controllers
             //var result = await _customerService.UpdateAvatarAsync(CurrentUserId(), file);
             
         }
+
+
+        [HttpGet("orders/{id:int}")]
+        public async Task<IActionResult> GetOrderStatus(int id)
+        {
+            var result = await _customerService.GetOrderStatusAsync(CurrentUserId(), id);
+            return result.Success ? Ok(result) : NotFound(result);
+        }
+
+
 
         private int CurrentUserId() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     }

@@ -13,5 +13,9 @@ namespace EcomBackend.Auth.Services.Interfaces
         Task<CustomerResultDto> DeleteAddressAsync(int userId);
 
         Task<CustomerResultDto> UpdateAvatarAsync(int userId, IFormFile file);
+
+
+        Task<CustomerResultDto> GetOrderStatusAsync(int userId, int orderId);
+
     }
 }

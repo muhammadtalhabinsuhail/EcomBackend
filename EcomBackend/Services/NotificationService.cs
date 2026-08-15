@@ -121,4 +121,21 @@ public class NotificationService : INotificationService
         _db.NotificationReads.AddRange(newReads);
         await _db.SaveChangesAsync(ct);
     }
+
+
+    public async Task NotifyAsync(string type, string title, string message, string? referenceType = null, int? referenceId = null)
+    {
+        _db.Notifications.Add(new Notification
+        {
+            Type = type,
+            Title = title,
+            Message = message,
+            ReferenceType = referenceType,
+            ReferenceId = referenceId,
+            CreatedAt = DateTime.UtcNow,
+        });
+        await _db.SaveChangesAsync();
+    }
+
+
 }

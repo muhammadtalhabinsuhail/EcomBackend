@@ -12,4 +12,5 @@ public class Shop_AddToCartDto
 
     [Range(1, 999, ErrorMessage = "Quantity must be at least 1")]
     public int Quantity { get; set; } = 1;
+    public int UserId { get; set; }
 }

@@ -2,8 +2,10 @@
 using EcomBackend.Dtos;
 using EcomBackend.DTOs;
 using EcomBackend.Interfaces;
+using EcomBackend.Models;
 using EcomBackend.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using ShopZoneAdmin.Api.Interfaces;
 using System.Security.Claims;
 namespace EcomBackend.Controllers
@@ -27,6 +29,7 @@ namespace EcomBackend.Controllers
         private readonly IReportService _reports;
         private readonly IAdminCustomerService _customerService;
         private readonly INotificationService _notificationService;
+        private readonly AppDbContext _db;
 
         public AdminController(
             ICategoryService categoryService,
@@ -34,7 +37,8 @@ namespace EcomBackend.Controllers
             ICloudinaryService cloudinaryService,
             IReportService reports,
             IAdminCustomerService customerService,   
-            INotificationService notificationService
+            INotificationService notificationService,
+            AppDbContext db
            )
         {
             _categoryService = categoryService;
@@ -43,6 +47,7 @@ namespace EcomBackend.Controllers
             _reports = reports;
             _customerService = customerService;
             _notificationService = notificationService;
+            _db = db;
         }
 
         // Helper: reads the logged-in admin's id from the JWT claims once auth is wired up.
@@ -174,6 +179,18 @@ namespace EcomBackend.Controllers
             try
             {
                 var created = await _productService.CreateAsync(dto, CurrentAdminId());
+
+                if (created.Stock <= created.LowStockThreshold)
+                {
+                    await _notificationService.NotifyAsync(
+                        "inventory",
+                        created.Stock == 0 ? "Out of Stock" : "Low Stock Alert",
+                        $"{created.Name} — only {created.Stock} unit(s) remaining.",
+                        "product",
+                        created.Id);
+                }
+
+
                 return CreatedAtAction(nameof(GetProduct), new { id = created.Id }, created);
             }
             catch (InvalidOperationException ex)
@@ -219,6 +236,19 @@ namespace EcomBackend.Controllers
             try
             {
                 var updated = await _productService.UpdateStockAsync(id, dto, CurrentAdminId());
+
+
+                if (updated.Stock <= updated.LowStockThreshold)
+                {
+                    await _notificationService.NotifyAsync(
+                        "inventory",
+                        updated.Stock == 0 ? "Out of Stock" : "Low Stock Alert",
+                        $"{updated.Name} — only {updated.Stock} unit(s) remaining.",
+                        "product",
+                        updated.Id);
+                }
+
+
                 if (updated == null) return NotFound(new { message = "Product not found." });
                 return Ok(updated);
             }
@@ -399,6 +429,120 @@ namespace EcomBackend.Controllers
         // Helper — swap this out for however you currently pull the admin id
         // (e.g. from the JWT claims set at login).
 
+
+
+        // GET api/admin/dashboard
+[HttpGet("dashboard")]
+public async Task<IActionResult> GetDashboard()
+{
+    var today = DateTime.UtcNow.Date;
+    var yesterday = today.AddDays(-1);
+    var sevenDaysAgo = today.AddDays(-6); // 7 days inclusive of today
+
+    static double PctChange(double current, double previous) =>
+        previous == 0 ? (current > 0 ? 100 : 0) : Math.Round((current - previous) / previous * 100, 1);
+
+    // ---- Stat cards ----
+    var todayRevenue = await _db.Orders
+        .Where(o => o.CreatedAt.Date == today && o.Status != "cancelled")
+        .SumAsync(o => (decimal?)o.TotalAmount) ?? 0;
+
+    var yesterdayRevenue = await _db.Orders
+        .Where(o => o.CreatedAt.Date == yesterday && o.Status != "cancelled")
+        .SumAsync(o => (decimal?)o.TotalAmount) ?? 0;
+
+    var todayOrders = await _db.Orders.CountAsync(o => o.CreatedAt.Date == today);
+    var yesterdayOrders = await _db.Orders.CountAsync(o => o.CreatedAt.Date == yesterday);
+
+    var totalCustomers = await _db.Users.CountAsync();
+    var customersLastWeek = await _db.Users.CountAsync(u => u.CreatedAt.Date >= sevenDaysAgo);
+    var customersPrevWeek = await _db.Users.CountAsync(u => u.CreatedAt.Date >= sevenDaysAgo.AddDays(-7) && u.CreatedAt.Date < sevenDaysAgo);
+
+    var lowStockCount = await _db.Inventories.CountAsync(i => i.Quantity <= i.LowStockThreshold);
+
+    // ---- Weekly revenue chart (last 7 days) ----
+    var rawOrders = await _db.Orders
+        .Where(o => o.CreatedAt.Date >= sevenDaysAgo && o.Status != "cancelled")
+        .Select(o => new { o.CreatedAt, o.TotalAmount })
+        .ToListAsync();
+
+    var weeklyRevenue = Enumerable.Range(0, 7)
+        .Select(offset => sevenDaysAgo.AddDays(offset))
+        .Select(day => new
+        {
+            day = day.ToString("ddd"),
+            revenue = rawOrders.Where(o => o.CreatedAt.Date == day).Sum(o => o.TotalAmount),
+            orders = rawOrders.Count(o => o.CreatedAt.Date == day)
+        })
+        .ToList();
+
+    // ---- Orders by status ----
+    var statusKeys = new[] { "pending", "confirmed", "processing", "shipped", "delivered" };
+    var statusCounts = await _db.Orders
+        .Where(o => statusKeys.Contains(o.Status))
+        .GroupBy(o => o.Status)
+        .Select(g => new { status = g.Key, count = g.Count() })
+        .ToListAsync();
+
+    var ordersByStatus = statusKeys.Select(s => new
+    {
+        status = char.ToUpper(s[0]) + s.Substring(1),
+        count = statusCounts.FirstOrDefault(x => x.status == s)?.count ?? 0
+    }).ToList();
+
+    // ---- Recent orders (explicit join — Order has no User nav property in your models) ----
+    var recentOrders = await (
+        from o in _db.Orders
+        join u in _db.Users on o.UserId equals u.Id
+        orderby o.CreatedAt descending
+        select new
+        {
+            id = o.Id,
+            customer = u.FirstName + " " + u.LastName,
+            total = o.TotalAmount,
+            status = o.Status,
+            date = o.CreatedAt,
+            items = o.OrderItems.Sum(i => i.Quantity),
+            image = o.OrderItems.Select(i => i.ProductImageSnapshot).FirstOrDefault()
+        })
+        .Take(5)
+        .ToListAsync();
+
+    // ---- Low stock items (top 5) ----
+    var lowStockItems = await _db.Inventories
+        .Where(i => i.Quantity <= i.LowStockThreshold)
+        .OrderBy(i => i.Quantity)
+        .Take(5)
+        .Select(i => new
+        {
+            id = i.ProductId,
+            name = i.Product.Name,
+            sku = i.Product.Sku,
+            stock = i.Quantity,
+            image = i.Product.ProductImage != null
+    ? i.Product.ProductImage.ImageUrl
+    : null
+        })
+        .ToListAsync();
+
+    return Ok(new
+    {
+        stats = new
+        {
+            todaysRevenue = todayRevenue,
+            revenueChangePct = PctChange((double)todayRevenue, (double)yesterdayRevenue),
+            newOrders = todayOrders,
+            ordersChangePct = PctChange(todayOrders, yesterdayOrders),
+            totalCustomers,
+            customersChangePct = PctChange(customersLastWeek, customersPrevWeek),
+            lowStockItems = lowStockCount
+        },
+        weeklyRevenue,
+        ordersByStatus,
+        recentOrders,
+        lowStock = lowStockItems
+    });
+}
 
 
 

@@ -174,5 +174,24 @@ namespace EcomBackend.Auth.Services
         private static AddressDto ToAddressDto(UserAddress a) => new(
             a.Id, a.Label, a.AddressType, a.FullName, a.Phone,
             a.AddressLine1, a.AddressLine2, a.City, a.State, a.PostalCode, a.Country);
+
+
+
+
+     
+
+        public async Task<CustomerResultDto> GetOrderStatusAsync(int userId, int orderId)
+        {
+            var order = await _db.Orders
+                .Where(o => o.Id == orderId && o.UserId == userId)
+                .Select(o => new OrderStatusDto(o.Id, o.Status, o.PaymentStatus, o.CreatedAt, o.TotalAmount))
+                .FirstOrDefaultAsync();
+
+            return order is null
+                ? new CustomerResultDto(false, "Order not found")
+                : new CustomerResultDto(true, "OK", order);
+        }
+
+
     }
 }

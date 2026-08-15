@@ -41,7 +41,7 @@ public class Shop_CartService : IShop_CartService
         if (availableStock <= 0)
             throw new InvalidOperationException("This product is currently out of stock.");
 
-        var cart = await GetOrCreateCartAsync(dto.SessionId);
+        var cart = await GetOrCreateCartAsync(dto.SessionId,dto.UserId);
 
         var existingItem = await _db.CartItems
             .FirstOrDefaultAsync(ci => ci.CartId == cart.Id && ci.ProductId == dto.ProductId);
@@ -54,6 +54,8 @@ public class Shop_CartService : IShop_CartService
                 ProductId = dto.ProductId,
                 Quantity = Math.Min(dto.Quantity, availableStock),
                 AddedAt = DateTime.UtcNow,
+                
+                
             });
         }
         else
@@ -140,7 +142,7 @@ public class Shop_CartService : IShop_CartService
     private Task<Cart?> FindCartAsync(string sessionId) =>
         _db.Carts.FirstOrDefaultAsync(c => c.SessionId == sessionId);
 
-    private async Task<Cart> GetOrCreateCartAsync(string sessionId)
+    private async Task<Cart> GetOrCreateCartAsync(string sessionId,int UserId)
     {
         var cart = await FindCartAsync(sessionId);
         if (cart is not null) return cart;
@@ -150,6 +152,7 @@ public class Shop_CartService : IShop_CartService
             SessionId = sessionId,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
+            UserId = UserId
         };
         _db.Carts.Add(cart);
         await _db.SaveChangesAsync();

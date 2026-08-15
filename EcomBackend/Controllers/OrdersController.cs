@@ -7,11 +7,12 @@
 //  Thin controller: all logic lives behind IOrderService (Abstraction).
 //  The controller itself never touches AppDbContext or EF entities.
 // =============================================================================
-using System;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
 using EcomBackend.Dtos;
 using EcomBackend.Interfaces;
+using EcomBackend.Services;
+using Microsoft.AspNetCore.Mvc;
+using System;
+using System.Threading.Tasks;
 
 namespace EcomBackend.Controllers
 {
@@ -20,10 +21,14 @@ namespace EcomBackend.Controllers
     public class OrdersController : ControllerBase
     {
         private readonly IOrderService _orderService;
+        // constructor — add this parameter + field
+        private readonly INotificationService _notificationService;
+        // ...in the constructor body: _notificationService = notificationService;
 
-        public OrdersController(IOrderService orderService)
+        public OrdersController(IOrderService orderService, INotificationService notificationService)
         {
             _orderService = orderService;
+            _notificationService = notificationService;
         }
 
         // GET /api/admin/orders?search=&status=&page=&pageSize=
@@ -68,6 +73,16 @@ namespace EcomBackend.Controllers
 
                 var updated = await _orderService.UpdateOrderStatusAsync(id, body.Status, body.Note, changedByAdminId);
                 if (updated is null) return NotFound(new { message = $"Order '{id}' was not found." });
+
+                int? orderRefId = int.TryParse(id.Replace("SZ-", "").TrimStart('0'), out var parsed) ? parsed : null;
+
+                await _notificationService.NotifyAsync(
+                    "order",
+                    $"Order #{id} — {body.Status}",
+                    $"Order #{id} status changed to '{body.Status}'" + (string.IsNullOrWhiteSpace(body.Note) ? "." : $" — {body.Note}"),
+                    "order",
+                    orderRefId);// adjust if OrderDetailDto's numeric id field is named differently
+
                 return Ok(updated);
             }
             catch (ArgumentException ex)
@@ -75,5 +90,9 @@ namespace EcomBackend.Controllers
                 return BadRequest(new { message = ex.Message });
             }
         }
+
+
+
+
     }
 }

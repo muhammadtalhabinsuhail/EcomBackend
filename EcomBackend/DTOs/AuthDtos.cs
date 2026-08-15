@@ -71,4 +71,17 @@ namespace EcomBackend.Auth.DTOs
     // Generic envelope every AuthController action returns.
     // Data holds an AccountDto / AdminAccountDto / list of either, or null.
     public record AuthResultDto(bool Success, string Message, string? Token = null, object? Data = null);
+
+
+
+
+    public record ShippingAddressDto(
+    string FirstName, string LastName, string Phone, string Address,
+    string City, string State, string Zip, string Country);
+
+    public record PlaceOrderDto(ShippingAddressDto ShippingAddress);
+
+    public record OrderStatusDto(int Id, string Status, string PaymentStatus, DateTime CreatedAt, decimal TotalAmount);
+
+    public record PlaceOrderResultDto(int OrderId);
 }

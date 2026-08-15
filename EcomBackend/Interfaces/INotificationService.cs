@@ -16,4 +16,6 @@ public interface INotificationService
     Task MarkAsReadAsync(int adminId, int notificationId, CancellationToken ct = default);
 
     Task MarkAllAsReadAsync(int adminId, CancellationToken ct = default);
+
+    Task NotifyAsync(string type, string title, string message, string? referenceType = null, int? referenceId = null);
 }

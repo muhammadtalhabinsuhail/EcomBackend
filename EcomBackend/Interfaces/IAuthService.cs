@@ -37,5 +37,7 @@ namespace EcomBackend.Auth.Services.Interfaces
         // Shared password recovery
         Task<AuthResultDto> ForgotPasswordAsync(ForgotPasswordDto dto);
         Task<AuthResultDto> ResetPasswordAsync(ResetPasswordDto dto);
+
+        public Task<AuthResultDto> ChangeAdminPasswordAsync(int adminId, ChangePasswordDto dto);
     }
 }

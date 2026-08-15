@@ -382,6 +382,35 @@ namespace EcomBackend.Auth.Services
             return $"{baseUrl}/reset-password?type={accountType.ToLower()}&token={token}&email={Uri.EscapeDataString(email)}";
         }
 
+
+        // Service method - same pattern as your ChangeCustomerPasswordAsync, just against
+        // AdminUsers instead of Users. Add to whichever service class owns admin auth
+        // (e.g. AdminAuthService), alongside your existing _db and _hasher fields.
+
+        public async Task<AuthResultDto> ChangeAdminPasswordAsync(int adminId, ChangePasswordDto dto)
+        {
+            var admin = await _db.AdminUsers.FindAsync(adminId);
+            if (admin is null) return new AuthResultDto(false, "Account not found");
+
+            if (!_hasher.Verify(dto.CurrentPassword, admin.PasswordHash))
+                return new AuthResultDto(false, "Current password is incorrect");
+
+            if (dto.NewPassword != dto.ConfirmPassword)
+                return new AuthResultDto(false, "New passwords do not match");
+
+            if (dto.NewPassword.Length < 8)
+                return new AuthResultDto(false, "New password must be at least 8 characters");
+
+            if (_hasher.Verify(dto.NewPassword, admin.PasswordHash))
+                return new AuthResultDto(false, "New password must differ from your current password");
+
+            admin.PasswordHash = _hasher.Hash(dto.NewPassword);
+            admin.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+
+            return new AuthResultDto(true, "Password changed successfully");
+        }
+
         private static AccountDto ToAccountDto(User u) =>
             new(u.Id, u.DisplayName, u.Email, u.Phone, u.AvatarUrl, u.GetAccountType(), u.Status, u.CreatedAt);
 
