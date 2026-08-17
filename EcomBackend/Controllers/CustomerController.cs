@@ -35,7 +35,6 @@ namespace EcomBackend.Auth.Controllers
             _db = db;
             _cloudinaryService = cloudinaryService;
         }
-
        
         [HttpGet("dashboard")]
         public async Task<IActionResult> GetDashboard()
@@ -51,6 +50,9 @@ namespace EcomBackend.Auth.Controllers
             var result = await _customerService.GetAddressAsync(CurrentUserId());
             return Ok(result); // Data is null when no address exists yet - that's a valid state, not an error
         }
+
+        
+
 
         // PUT api/customer/address  (create-or-update, since only one address exists per user)
         [HttpPut("address")]
@@ -88,7 +90,7 @@ namespace EcomBackend.Auth.Controllers
             catch (Exception ex){
                 return  BadRequest();
             }
-
+            
 
             //var result = await _customerService.UpdateAvatarAsync(CurrentUserId(), file);
             
