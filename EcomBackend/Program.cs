@@ -69,7 +69,7 @@ builder.Services.AddCors(options =>
             .AllowCredentials();
     });
 });
-
+//new
 builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
